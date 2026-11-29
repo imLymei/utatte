@@ -73,7 +73,35 @@ META_FIELDS = (
     "{{playerName}}\n{{mpris:length}}"
 )
 
-NO_LYRIC_TEXTS = ["*-,._.,-*-,.,-", "~~~~~~~~~~"]
+NO_LYRIC_TEXTS = [
+    "*-,._.,-*-,.",
+    "/\\/\\/\\/\\/\\/\\",
+    "｡･ﾟ★｡ ﾟ ★｡ ✧ ﾟ∴ ﾟ",
+    "_T_T_T_T_T_",
+    "s5S5s*s5S5s*",
+    ":) (: :) (: :) (:",
+    "c'est la vie",
+    "im going back to 505",
+    "falling, dreaming...",
+    "i skipped my highscholl prom",
+    "falling, dreaming...",
+    "you lost your earrings in her bed",
+    "i use arch btw",
+    "lovefool4you",
+    "good vibes :)",
+    "unloading our memories...",
+    "mic check!",
+    "good night, day or evening!",
+    "your turn!",
+    "i'm a weirdo!1!!1",
+    "like him...",
+    "Jane, your early!",
+    "you're just a little bit late",
+    "life goes on and on and on",
+    "i thought i saw your face today",
+    "oh babydoll...",
+    "chi city! chi city!",
+]
 ICONS = {
     "Playing": "\uf04b",
     "Paused": "\uf04c",

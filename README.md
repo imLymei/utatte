@@ -202,7 +202,8 @@ to taste if that misfits your bar font.
 
 ## Nix
 
-`utatte.nix` is a Home Manager module that installs both scripts, generates
+The flake exposes a Home Manager module that installs the scripts as one
+directory, generates
 `~/.config/utatte/config.toml` from its options, defines the waybar modules
 (with click handlers and style), and lets you place the fields:
 
@@ -227,5 +228,7 @@ programs.waybar.settings.main.modules-center = [
 Module options: `pollInterval`, `lyricAnimation`, `lyricLead`, `lyricResize`,
 `lyricMin`, `lyricMax`, `lyricCharWidth`, `fields` (which modules to define),
 `bar` (which waybar bar to attach to), `waybar` (extra settings merged into
-the module), and `srcDir` (symlink the scripts from your checkout instead of
-copying them into the store, for editing in place).
+the module), and `srcDir` (checkout root: symlink the scripts from its `src/`
+instead of installing the store copy, so edits take effect on the next waybar
+restart). Without `srcDir`, iterating on the scripts means: push a change,
+`nix flake update utatte`, rebuild.

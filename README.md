@@ -11,10 +11,21 @@ rolling lyric line as three modules, fed by MPRIS and synced lyrics from
 ![Waybar](https://img.shields.io/badge/-Waybar-000?&logo=Waybar)
 ![Hyprland](https://img.shields.io/badge/-Hyprland-000?&logo=Hyprland)
 ![Nix](https://img.shields.io/badge/-Nix-000?&logo=NixOS)
+![MIT](https://img.shields.io/badge/license-MIT-blue)
+
+![the bar mid-roll: play glyph, artist, title, and one lyric line sliding in](assets/waybar.png)
 
 </div>
 
-## 🚧 Status: alpha
+## Contents
+
+- [Status](#status-alpha) — what is and is not stable
+- [How it works](#how-it-works)
+- [Usage](#usage) · [Requirements](#requirements) · [Configuration](#configuration)
+- [Manual install](#manual-install) · [Nix](#nix)
+- [Development](#development) · [Contributing](#contributing) · [License](#license)
+
+## Status: alpha
 
 I'm new to NixOS, and this is one of the things I'm learning it with. Nothing
 here is stable: the home manager options, the waybar wiring, the state file
@@ -191,6 +202,9 @@ Without nix, on any Wayland compositor running waybar.
 
    Per-state colours are available the same way: the class is also
    `playing`/`paused`, so `#custom-utatte-song.paused { color: ...; }` works.
+   On a track with no synced lyrics the lyric module shows filler text with
+   the class `nolyric` instead (`#custom-utatte-lyrics.nolyric { color: ...; }`)
+   — the nix module gives it a muted grey by default.
 
 5. Restart waybar. Each module starts its own `src/main.py` process; they
    share state through the files under `~/.local/state/utatte/`.
@@ -259,6 +273,38 @@ the module), and `srcDir` (checkout root: symlink the scripts from its `src/`
 instead of installing the store copy, so editing them takes effect on the
 next waybar reload — `pkill -USR2 waybar` — with no rebuild at all).
 
+Tuning the lyric box and the polling:
+
+```nix
+utatte = {
+  enable = true;
+
+  pollInterval = 0.2;        # faster reaction to player changes
+  lyricAnimation = "instant";  # swap lines instead of sliding them
+  lyricResize = "track";       # one width for the whole track, no resizing
+  lyricLead = 0.4;             # start the roll earlier (roll only)
+  lyricMin = 16;               # window bounds, in characters
+  lyricMax = 48;
+  lyricCharWidth = 8.2;        # your bar font's advance in px
+};
+```
+
+Fewer modules, a different bar, extra waybar settings, and the dev checkout:
+
+```nix
+utatte.fields = [ "author" "song" ];  # define only these modules
+utatte.bar = "top";                   # attach to programs.waybar.settings.top
+utatte.waybar = { max-length = 120; };  # merged into each module's settings
+utatte.srcDir = "/home/you/utatte";   # symlink the scripts from a checkout
+```
+
+One caveat that trips people up: these options are the *seed* for
+`~/.config/utatte/config.toml` — they write the file only when it does not
+exist yet. Change an option and the running behaviour stays what the file
+says; either edit the file, or delete it and rebuild to reseed from the new
+options (`srcDir` is the exception — it is real module wiring, applied on
+every activation).
+
 ### Without home manager
 
 Install the package (overlay, `nix profile install`, whatever) and add the
@@ -267,15 +313,22 @@ the `python3 ~/utatte/src/...` paths with `utatte-run <field>` and
 `utatte-ctl <action>`. The config file is the same one you would create by
 hand; with no `config.toml` the built-in defaults apply.
 
-### Iterating on the flake itself
+## Development
 
-`srcDir` covers editing the *scripts* without nix. The *module and package
-code* is what your config pins in `flake.lock`, so to test changes to it
-before pushing, evaluate the checkout instead of the pinned revision:
+`nix develop` in the checkout gives a shell with `python3` and `playerctl`.
+The full loop — editing scripts live on your bar (`srcDir` + waybar reload),
+testing unpushed flake changes (`dev` helper / `--override-input`), the
+checks, and the JSON/class contract — is in
+[DEVELOPMENT.md](DEVELOPMENT.md).
 
-```bash
-nix flake check   # in the utatte checkout: builds the package and runs packageTest
-nixos-rebuild test --flake .#nixos --override-input utatte path:/path/to/utatte-checkout
-```
+## Contributing
 
-Once it is pushed, `nix flake update utatte` and rebuild.
+Issues welcome — especially where the roll misfits another bar font, another
+player, or another distro's waybar build. PRs too, with the alpha caveat: at
+this stage the structure moves, so read [DEVELOPMENT.md](DEVELOPMENT.md)
+first; the contracts it documents are the parts worth keeping stable.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The lyrics themselves belong to their writers
+and to [lrclib.net](https://lrclib.net), which only serves the timing data.

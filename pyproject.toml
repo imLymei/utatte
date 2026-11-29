@@ -1,7 +1,8 @@
 [project]
 name = "utatte"
 version = "0.1.0"
-description = "Add your description here"
+description = "now playing on waybar: author, song and a rolling lyric line, fed by MPRIS and lrclib"
 readme = "README.md"
-requires-python = ">=3.13"
+license = "MIT"
+requires-python = ">=3.11"
 dependencies = []

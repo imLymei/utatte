@@ -403,6 +403,7 @@ def main():
     roller = Roller(animate=constants.ANIMATION == "roll")
     last_index = feed.index
     last_title: str = "__NON_NULL_TITLE__"
+    has_no_lyric: bool = False
     no_lyric_text: str = ""
 
     rolling = False
@@ -417,7 +418,8 @@ def main():
             lyric = feed.lyric()
             width = None
 
-            if len(feed.entries) == 0:
+            has_no_lyric = len(feed.entries) == 0
+            if has_no_lyric:
                 if last_title != feed.title:
                     no_lyric_text = constants.NO_LYRIC_TEXTS[
                         round(random() * len(constants.NO_LYRIC_TEXTS) - 1)
@@ -443,16 +445,33 @@ def main():
         line = feed.text(field, window)
         if line != feed.shown:
             feed.shown = line
+            cls = (
+                "idle"
+                if not line
+                else "nolyric"
+                if has_no_lyric and field == "lyrics"
+                else feed.status.lower()
+            )
+            # nolyric_color in config.toml paints the filler through
+            # pango markup, so the colour is settable without a rebuild;
+            # with it empty the bar's CSS rule for `nolyric` decides
+            text = (
+                f'<span foreground="{constants.NOLYRIC_COLOR}">{line}</span>'
+                if cls == "nolyric" and constants.NOLYRIC_COLOR
+                else line
+            )
             # the tooltip only refreshes with the line; that is often enough.
             # waybar accepts only one class here, and the slot goes to the
             # state: `idle` collapses the padding through the module's own CSS,
-            # so the bar keeps no gap when nothing is playing. (Per-module
-            # styling uses the node id, which already names the module.)
+            # so the bar keeps no gap when nothing is playing. A lyricless
+            # track's lyric module gets `nolyric` instead, for a muted styling
+            # of the filler text. (Per-module styling uses the node id, which
+            # already names the module.)
             print(
                 json.dumps(
                     {
-                        "text": line,
-                        "class": "idle" if not line else feed.status.lower(),
+                        "text": text,
+                        "class": cls,
                         "tooltip": feed.tooltip(),
                     }
                 ),

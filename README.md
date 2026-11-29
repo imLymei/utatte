@@ -102,6 +102,17 @@ scroll up/down skip tracks, middle-click cycles the source.
 
 ## Configuration
 
+There are two config planes and they do not share key names. `config.toml`
+tunes the **scripts** (polling, the roll, the window bounds, the state/cache
+paths — snake_case keys, read once at process start, so edits need a waybar
+reload to take effect). Anything that is rendered by waybar itself — module
+placement, bar styling, per-class text colours — is CSS, lives only in the
+nix options, and has no `config.toml` key; the one exception is
+`nolyric_color`, the colour of the lyricless filler, which the scripts paint
+directly (pango markup) and which overrides its CSS rule. Unknown keys in
+the file are silently ignored, so a typo or a nix camelCase name pasted in
+does nothing without complaint.
+
 Everything is tuned through one optional file, `~/.config/utatte/config.toml`.
 Missing keys keep their default, unknown keys are ignored. The nix module
 below creates this file from its options the first time it activates — and
@@ -117,6 +128,8 @@ lyric_lead = 0.2          # seconds before a stamp that the roll starts
 lyric_min = 12            # lyric window clamp, in characters
 lyric_max = 60
 lyric_char_width = 7.5    # bar font advance (px), for the half-screen cap
+nolyric_color = ""        # paint the lyricless filler this colour ("#ff0000");
+                          # empty lets the nolyric CSS rule decide
 
 # where the shared state and the lyric cache live; `~` works, and relative
 # paths resolve against the config file's directory
@@ -204,7 +217,8 @@ Without nix, on any Wayland compositor running waybar.
    `playing`/`paused`, so `#custom-utatte-song.paused { color: ...; }` works.
    On a track with no synced lyrics the lyric module shows filler text with
    the class `nolyric` instead (`#custom-utatte-lyrics.nolyric { color: ...; }`)
-   — the nix module gives it a muted grey by default.
+   — the nix module gives it a muted grey by default. `nolyric_color` in
+   `config.toml` overrides that colour at runtime, no rebuild.
 
 5. Restart waybar. Each module starts its own `src/main.py` process; they
    share state through the files under `~/.local/state/utatte/`.
@@ -267,7 +281,9 @@ The module:
   chosen bar and appends the style
 
 Module options: `pollInterval`, `lyricAnimation`, `lyricLead`, `lyricResize`,
-`lyricMin`, `lyricMax`, `lyricCharWidth`, `fields` (which modules to define),
+`lyricMin`, `lyricMax`, `lyricCharWidth`, `nolyricColor` (the filler-text
+colour's CSS default — the config's `nolyric_color` wins over it when set),
+`fields` (which modules to define),
 `bar` (which waybar bar to attach to), `waybar` (extra settings merged into
 the module), and `srcDir` (checkout root: symlink the scripts from its `src/`
 instead of installing the store copy, so editing them takes effect on the
@@ -286,6 +302,7 @@ utatte = {
   lyricMin = 16;               # window bounds, in characters
   lyricMax = 48;
   lyricCharWidth = 8.2;        # your bar font's advance in px
+  nolyricColor = "#ff0000";    # filler text on lyricless tracks
 };
 ```
 

@@ -29,6 +29,11 @@ Output, one JSON object per changed line (waybar `return-type: json`):
 {"text": "...", "class": "...", "tooltip": "..."}
 ```
 
+`text` may carry pango markup: with `nolyric_color` set, filler lines go
+out as `<span foreground="...">…</span>`, so that colour is a config-file
+key at runtime; with it empty the bar's `#custom-utatte-lyrics.nolyric`
+CSS rule decides.
+
 `class` carries exactly one value — waybar accepts only one — and which one
 it is encodes state:
 

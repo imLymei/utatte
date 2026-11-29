@@ -54,17 +54,24 @@
           chmod +x $out/share/utatte/*.py
           makeWrapper ${pkgs.python3}/bin/python3 $out/bin/utatte-run \
             --add-flags "$out/share/utatte/main.py" \
-            --prefix PATH : ${pkgs.lib.makeBinPath [
-              pkgs.playerctl
-              pkgs.hyprland
-            ]}
+            --prefix PATH : ${
+              pkgs.lib.makeBinPath [
+                pkgs.playerctl
+                pkgs.hyprland
+              ]
+            }
           makeWrapper ${pkgs.python3}/bin/python3 $out/bin/utatte-ctl \
             --add-flags "$out/share/utatte/utatte-ctl.py" \
             --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.playerctl ]}
         '';
 
       module =
-        { config, lib, pkgs, ... }:
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
         let
           cfg = config.utatte;
 
@@ -115,11 +122,8 @@
                 "# the lines below are what the module options currently hold"
               ]
               ++ lib.mapAttrsToList (
-                name: value:
-                  if lib.isString value then ''${name} = "${value}"''
-                  else "${name} = ${toString value}"
-              )
-              settings
+                name: value: if lib.isString value then ''${name} = "${value}"'' else "${name} = ${toString value}"
+              ) settings
             )
             + "\n";
 
@@ -233,6 +237,15 @@
               '';
             };
 
+            nolyricColor = lib.mkOption {
+              type = lib.types.str;
+              default = "#a0a0aa";
+              description = ''
+                CSS colour of the lyric module's filler text on tracks with
+                no synced lyrics (the `nolyric` class).
+              '';
+            };
+
             fields = lib.mkOption {
               type = lib.types.listOf (
                 lib.types.enum [
@@ -277,17 +290,12 @@
               ctl
             ];
 
-            home.file =
-              builtins.listToAttrs (
-                map (name: {
-                  name = "${lib.removePrefix "${config.home.homeDirectory}/" dataDir}/${name}";
-                  value =
-                    if cfg.srcDir == null then
-                      { source = "${package}/share/utatte/${name}"; }
-                    else
-                      file name;
-                }) scripts
-              );
+            home.file = builtins.listToAttrs (
+              map (name: {
+                name = "${lib.removePrefix "${config.home.homeDirectory}/" dataDir}/${name}";
+                value = if cfg.srcDir == null then { source = "${package}/share/utatte/${name}"; } else file name;
+              }) scripts
+            );
 
             # one config file: created from the options on first activation,
             # then left alone - home manager never rewrites it, and nothing in
@@ -295,9 +303,7 @@
             home.activation.utatteConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
               if [ ! -e "$HOME/.config/utatte/config.toml" ]; then
                 mkdir -p "$HOME/.config/utatte"
-                cat > "$HOME/.config/utatte/config.toml" <<'EOF'
-${lib.removeSuffix "\n" settingsText}
-EOF
+                cat ${pkgs.writeText "utatte-config" settingsText} > "$HOME/.config/utatte/config.toml"
               fi
             '';
 
@@ -307,28 +313,25 @@ EOF
             # derivation run with a different argument, so they can go anywhere
             # in the bar in any order
             programs.waybar.settings.${cfg.bar} = lib.listToAttrs (
-              map (
-                field:
-                {
-                  name = "custom/utatte-${field}";
-                  value = {
-                    exec = "${runner}/bin/utatte-run ${field}";
-                    # {"text": ..., "class": ..., "tooltip": ...} so the bar can
-                    # stay short while the hover tooltip carries the rest of the
-                    # metadata
-                    return-type = "json";
-                    # the lyric module sizes its own window, up to half the screen,
-                    # so waybar must not cut it; author and song are short strings
-                    max-length = if field == "lyrics" then 200 else 80;
-                    tooltip = true;
-                    on-click = "${ctl}/bin/utatte-ctl toggle";
-                    on-scroll-up = "${ctl}/bin/utatte-ctl next";
-                    on-scroll-down = "${ctl}/bin/utatte-ctl previous";
-                    on-click-middle = "${ctl}/bin/utatte-ctl cycle";
-                  }
-                  // cfg.waybar;
+              map (field: {
+                name = "custom/utatte-${field}";
+                value = {
+                  exec = "${runner}/bin/utatte-run ${field}";
+                  # {"text": ..., "class": ..., "tooltip": ...} so the bar can
+                  # stay short while the hover tooltip carries the rest of the
+                  # metadata
+                  return-type = "json";
+                  # the lyric module sizes its own window, up to half the screen,
+                  # so waybar must not cut it; author and song are short strings
+                  max-length = if field == "lyrics" then 200 else 80;
+                  tooltip = true;
+                  on-click = "${ctl}/bin/utatte-ctl toggle";
+                  on-scroll-up = "${ctl}/bin/utatte-ctl next";
+                  on-scroll-down = "${ctl}/bin/utatte-ctl previous";
+                  on-click-middle = "${ctl}/bin/utatte-ctl cycle";
                 }
-              ) cfg.fields
+                // cfg.waybar;
+              }) cfg.fields
             );
 
             programs.waybar.style = lib.mkAfter ''
@@ -338,6 +341,13 @@ EOF
 
               ${lib.concatMapStringsSep ", " (field: "#custom-utatte-${field}.idle") cfg.fields} {
                 padding: 0;
+              }
+
+              /* lyricless tracks: the lyric module shows filler text with
+                 the `nolyric` class, so it reads as background noise, not
+                 lyrics */
+              #custom-utatte-lyrics.nolyric {
+                color: ${cfg.nolyricColor};
               }
             '';
           };
@@ -355,6 +365,15 @@ EOF
             python3
             playerctl
           ];
+
+          # dev convenience, machine-specific: rebuild the system config
+          # against this checkout instead of the pinned revision
+          shellHook = ''
+            dev() {
+              sudo nixos-rebuild test --flake "$HOME/nixos-dotfiles#nixos" \
+                --override-input utatte "path:$PWD"
+            }
+          '';
         };
       });
 

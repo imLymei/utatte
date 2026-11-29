@@ -36,6 +36,10 @@ DEFAULTS = {
     "lyric_min": 12,
     "lyric_max": 60,
     "lyric_char_width": 7.5,
+    # paints the filler text of lyricless tracks directly (any CSS colour
+    # string) through pango markup; empty means fall back to the bar's CSS
+    # rule for the `nolyric` class
+    "nolyric_color": "#a0a0aa",
 }
 
 
@@ -116,6 +120,7 @@ PAD = "\xa0"  # U+00A0, not a normal space
 
 ANIMATION = str(_setting("lyric_animation"))
 RESIZE = str(_setting("lyric_resize"))
+NOLYRIC_COLOR = str(_setting("nolyric_color"))
 
 # the roll is time-based and eased: about ROLL_STEP characters a frame,
 # ROLL_MS apart, with an ease-out curve, so it leaves fast and lands softly and

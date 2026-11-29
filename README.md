@@ -206,8 +206,15 @@ to taste if that misfits your bar font.
 `~/.config/utatte/config.toml` from its options, defines the waybar modules
 (with click handlers and style), and lets you place the fields:
 
+The repo is itself a flake exposing that module, so a nix config just adds it
+as an input and imports it:
+
 ```nix
-homeModules.utatte = ./config/utatte/utatte.nix;
+# flake inputs
+utatte.url = "github:imLymei/utatte";
+
+# home manager imports
+imports = [ inputs.utatte.homeModules.utatte ];
 
 utatte.enable = true;
 programs.waybar.settings.main.modules-center = [

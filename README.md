@@ -92,9 +92,10 @@ scroll up/down skip tracks, middle-click cycles the source.
 ## Configuration
 
 Everything is tuned through one optional file, `~/.config/utatte/config.toml`.
-Missing keys keep their default, unknown keys are ignored, and the nix module
-below writes this file from its options — so on NixOS you never touch it by
-hand.
+Missing keys keep their default, unknown keys are ignored. The nix module
+below creates this file from its options the first time it activates — and
+then leaves it alone: it is a plain file you own, edit it in any editor, nix
+never rewrites or removes it.
 
 ```toml
 # ~/.config/utatte/config.toml
@@ -202,20 +203,34 @@ to taste if that misfits your bar font.
 
 ## Nix
 
-The flake exposes a Home Manager module that installs the scripts as one
-directory, generates
-`~/.config/utatte/config.toml` from its options, defines the waybar modules
-(with click handlers and style), and lets you place the fields:
+The repo is itself a flake and exposes, for `aarch64-linux` and
+`x86_64-linux`:
 
-The repo is itself a flake exposing that module, so a nix config just adds it
-as an input and imports it:
+- `packages.utatte` — the scripts plus `utatte-run` / `utatte-ctl` wrappers
+  that carry `python3`, `playerctl` and `hyprctl` on their PATH, so the
+  package runs on any distro with nix, home manager or not:
+
+  ```bash
+  nix build github:imLymei/utatte
+  ./result/bin/utatte-run lyrics   # author | song | lyrics
+  ```
+- `overlays.default` — `pkgs.utatte` from the consumer's own nixpkgs, no
+  pinned nixpkgs pulled in through the flake
+- `homeManagerModules.default` — the module below
+- `devShells.default` — `python3` + `playerctl` for editing the scripts and
+  running them from the checkout
+- `checks.packageTest` — imports every script from the installed directory,
+  which catches the one packaging mistake that actually bites: the scripts
+  import each other, so they must live in a single directory
+
+### Home manager
 
 ```nix
 # flake inputs
 utatte.url = "github:imLymei/utatte";
 
 # home manager imports
-imports = [ inputs.utatte.homeModules.utatte ];
+imports = [ inputs.utatte.homeManagerModules.default ];
 
 utatte.enable = true;
 programs.waybar.settings.main.modules-center = [
@@ -225,10 +240,42 @@ programs.waybar.settings.main.modules-center = [
 ];
 ```
 
+The module:
+
+- links the four scripts, file by file, into `~/.local/share/utatte/` —
+  scripts are program data, not config; your `~/.config` gets exactly one
+  file, and nothing in the module ever moves or removes anything there
+- creates `~/.config/utatte/config.toml` from its options on first
+  activation, only if it does not exist; after that it never touches it —
+  every setting below is also just editable in that file directly
+- puts `utatte-run` and `utatte-ctl` on your PATH
+- defines the three waybar modules (with the click handlers above) on the
+  chosen bar and appends the style
+
 Module options: `pollInterval`, `lyricAnimation`, `lyricLead`, `lyricResize`,
 `lyricMin`, `lyricMax`, `lyricCharWidth`, `fields` (which modules to define),
 `bar` (which waybar bar to attach to), `waybar` (extra settings merged into
 the module), and `srcDir` (checkout root: symlink the scripts from its `src/`
-instead of installing the store copy, so edits take effect on the next waybar
-restart). Without `srcDir`, iterating on the scripts means: push a change,
-`nix flake update utatte`, rebuild.
+instead of installing the store copy, so editing them takes effect on the
+next waybar reload — `pkill -USR2 waybar` — with no rebuild at all).
+
+### Without home manager
+
+Install the package (overlay, `nix profile install`, whatever) and add the
+three modules to waybar as in [Manual install](#manual-install), replacing
+the `python3 ~/utatte/src/...` paths with `utatte-run <field>` and
+`utatte-ctl <action>`. The config file is the same one you would create by
+hand; with no `config.toml` the built-in defaults apply.
+
+### Iterating on the flake itself
+
+`srcDir` covers editing the *scripts* without nix. The *module and package
+code* is what your config pins in `flake.lock`, so to test changes to it
+before pushing, evaluate the checkout instead of the pinned revision:
+
+```bash
+nix flake check   # in the utatte checkout: builds the package and runs packageTest
+nixos-rebuild test --flake .#nixos --override-input utatte path:/path/to/utatte-checkout
+```
+
+Once it is pushed, `nix flake update utatte` and rebuild.

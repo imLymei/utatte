@@ -1,51 +1,96 @@
 {
   description = "utatte: author, song and lyric as three waybar modules";
 
-  outputs = { self }:
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  outputs =
+    { nixpkgs, ... }:
     let
-      # Waybar now-playing feature: MPRIS source tracking, three waybar modules
+      # Waybar now-playing line: MPRIS source tracking, three waybar modules
       # (custom/utatte-author, -song, -lyrics), a metadata tooltip and media
-      # click handlers. The logic is the Python scripts under src/; this module
-      # installs them and brings its own style. All three modules are the same
-      # package run with a different argument, so a home config only places them:
+      # click handlers. The logic is plain Python 3 (stdlib only) under src/
+      # and it reads one file, $XDG_CONFIG_HOME/utatte/config.toml, working
+      # from its own defaults without one. So the install is easy anywhere,
+      # nix or not: put the scripts wherever you like (~/.local/share/utatte
+      # is the house location), drop a config.toml under
+      # ~/.config/utatte/ if you want to change anything, point waybar at
+      # the scripts.
       #
+      # With nix (home manager):
+      #
+      #     inputs.utatte.url = "github:imLymei/utatte";
+      #     imports = [ inputs.utatte.homeManagerModules.default ];
       #     utatte.enable = true;
       #     programs.waybar.settings.main.modules-center = [
-      #       "custom/utatte-author"
-      #       "custom/utatte-song"
-      #       "custom/utatte-lyrics"
+      #       "custom/utatte-author" "custom/utatte-song" "custom/utatte-lyrics"
       #     ];
       #
-      # From a flake:  inputs.utatte.url = "github:imLymei/utatte";  and import
-      #                 inputs.utatte.homeModules.default in home manager.
+      # Without home manager (any nixpkgs): the flake package or the overlay,
+      # pkgs.utatte, installs the scripts under its share/utatte/ and wraps
+      # utatte-run / utatte-ctl with their runtime PATH.
       #
-      # The options below are written out to ~/.config/utatte/config.toml, the one
-      # file the scripts read; without nix, that file can be edited by hand.
-      module = { config, lib, pkgs, ... }:
+      # The module options seed ~/.config/utatte/config.toml on first
+      # activation; after that the file is the user's, edited by hand.
+
+      supportedSystems = [
+        "aarch64-linux"
+        "x86_64-linux"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
+      pkgsFor = forAllSystems (system: nixpkgs.legacyPackages.${system});
+      utatteFor = forAllSystems (system: mkPackage pkgsFor.${system});
+
+      # one package definition, as a function of pkgs: the flake packages, the
+      # overlay and the home manager module each build it with the consumer's
+      # own nixpkgs, so nothing here pins a nixpkgs version on them
+      mkPackage =
+        pkgs:
+        pkgs.runCommand "utatte" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+          mkdir -p $out/share/utatte $out/bin
+          cp ${./src/main.py} $out/share/utatte/main.py
+          cp ${./src/utatte-ctl.py} $out/share/utatte/utatte-ctl.py
+          cp ${./src/constants.py} $out/share/utatte/constants.py
+          cp ${./src/utils.py} $out/share/utatte/utils.py
+          chmod +x $out/share/utatte/*.py
+          makeWrapper ${pkgs.python3}/bin/python3 $out/bin/utatte-run \
+            --add-flags "$out/share/utatte/main.py" \
+            --prefix PATH : ${pkgs.lib.makeBinPath [
+              pkgs.playerctl
+              pkgs.hyprland
+            ]}
+          makeWrapper ${pkgs.python3}/bin/python3 $out/bin/utatte-ctl \
+            --add-flags "$out/share/utatte/utatte-ctl.py" \
+            --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.playerctl ]}
+        '';
+
+      module =
+        { config, lib, pkgs, ... }:
         let
           cfg = config.utatte;
 
           stateDir = "${config.home.homeDirectory}/.local/state/utatte";
 
-          # dev mode only: link each script out of the checkout. all targets share
-          # one real directory (src/), so python's realpath-based sys.path finds
-          # the sibling imports
+          # the scripts live under the XDG data dir, not the config dir:
+          # ~/.config is the user's, we only ever seed one file there
+          dataDir = "${config.xdg.dataHome}/utatte";
+
+          # every install links the scripts file by file out of one real
+          # directory (the checkout's src/, or one store dir): python resolves a
+          # script's realpath into sys.path, so the scripts and their sibling
+          # imports (main.py imports constants and utils) must live in one
+          # directory - separate per-file derivations would break them
           file = name: {
             source = config.lib.file.mkOutOfStoreSymlink "${cfg.srcDir}/src/${name}";
           };
 
-          # one directory for the whole install: python resolves a script's
-          # realpath into sys.path, so the scripts and their sibling imports
-          # (main.py imports constants and utils) must live in one directory -
-          # per-file store copies break them
-          package = pkgs.runCommand "utatte" { } ''
-            mkdir -p $out
-            cp ${./src/main.py} $out/main.py
-            cp ${./src/utatte-ctl.py} $out/utatte-ctl.py
-            cp ${./src/constants.py} $out/constants.py
-            cp ${./src/utils.py} $out/utils.py
-            cp ${pkgs.writeText "utatte-config.toml" settingsText} $out/config.toml
-          '';
+          scripts = [
+            "main.py"
+            "utatte-ctl.py"
+            "constants.py"
+            "utils.py"
+          ];
+
+          package = mkPackage pkgs;
 
           # every setting the scripts read lives in this one TOML file, so no
           # environment has to reach them
@@ -87,7 +132,7 @@
               pkgs.hyprland
             ];
             text = ''
-              exec "$HOME/.config/utatte/main.py" "$@"
+              exec "${dataDir}/main.py" "$@"
             '';
           };
 
@@ -99,7 +144,7 @@
               pkgs.playerctl
             ];
             text = ''
-              exec "$HOME/.config/utatte/utatte-ctl.py" "$@"
+              exec "${dataDir}/utatte-ctl.py" "$@"
             '';
           };
         in
@@ -114,7 +159,10 @@
             };
 
             lyricAnimation = lib.mkOption {
-              type = lib.types.enum [ "roll" "instant" ];
+              type = lib.types.enum [
+                "roll"
+                "instant"
+              ];
               default = "roll";
               description = ''
                 How a lyric line change looks: "roll" slides the outgoing line out and
@@ -133,7 +181,10 @@
             };
 
             lyricResize = lib.mkOption {
-              type = lib.types.enum [ "line" "track" ];
+              type = lib.types.enum [
+                "line"
+                "track"
+              ];
               default = "line";
               description = ''
                 How wide the lyric box is: "line" resizes it to each line as it
@@ -183,11 +234,13 @@
             };
 
             fields = lib.mkOption {
-              type = lib.types.listOf (lib.types.enum [
-                "author"
-                "song"
-                "lyrics"
-              ]);
+              type = lib.types.listOf (
+                lib.types.enum [
+                  "author"
+                  "song"
+                  "lyrics"
+                ]
+              );
               default = [
                 "author"
                 "song"
@@ -211,7 +264,9 @@
             waybar = lib.mkOption {
               type = lib.types.attrsOf lib.types.anything;
               default = { };
-              example = { max-length = 80; };
+              example = {
+                max-length = 80;
+              };
               description = "Extra settings merged into waybar's custom/utatte module.";
             };
           };
@@ -223,25 +278,38 @@
             ];
 
             home.file =
-              if cfg.srcDir == null then
-                { ".config/utatte" = { source = package; force = true; }; }
-              else
-                {
-                  ".config/utatte/main.py" = file "main.py";
-                  ".config/utatte/utatte-ctl.py" = file "utatte-ctl.py";
-                  ".config/utatte/constants.py" = file "constants.py";
-                  ".config/utatte/utils.py" = file "utils.py";
-                  ".config/utatte/config.toml".text = settingsText;
-                };
+              builtins.listToAttrs (
+                map (name: {
+                  name = "${lib.removePrefix "${config.home.homeDirectory}/" dataDir}/${name}";
+                  value =
+                    if cfg.srcDir == null then
+                      { source = "${package}/share/utatte/${name}"; }
+                    else
+                      file name;
+                }) scripts
+              );
+
+            # one config file: created from the options on first activation,
+            # then left alone - home manager never rewrites it, and nothing in
+            # this module ever removes or moves anything under ~/.config
+            home.activation.utatteConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+              if [ ! -e "$HOME/.config/utatte/config.toml" ]; then
+                mkdir -p "$HOME/.config/utatte"
+                cat > "$HOME/.config/utatte/config.toml" <<'EOF'
+${lib.removeSuffix "\n" settingsText}
+EOF
+              fi
+            '';
 
             programs.waybar.enable = true;
 
-            # one package, one waybar module per field: each is the same derivation
-            # run with a different argument, so they can go anywhere in the bar in
-            # any order
+            # one package, one waybar module per field: each is the same
+            # derivation run with a different argument, so they can go anywhere
+            # in the bar in any order
             programs.waybar.settings.${cfg.bar} = lib.listToAttrs (
-              map
-                (field: {
+              map (
+                field:
+                {
                   name = "custom/utatte-${field}";
                   value = {
                     exec = "${runner}/bin/utatte-run ${field}";
@@ -257,9 +325,10 @@
                     on-scroll-up = "${ctl}/bin/utatte-ctl next";
                     on-scroll-down = "${ctl}/bin/utatte-ctl previous";
                     on-click-middle = "${ctl}/bin/utatte-ctl cycle";
-                  } // cfg.waybar;
-                })
-                cfg.fields
+                  }
+                  // cfg.waybar;
+                }
+              ) cfg.fields
             );
 
             programs.waybar.style = lib.mkAfter ''
@@ -275,7 +344,45 @@
         };
     in
     {
-      homeModules.utatte = module;
-      homeModules.default = module;
+      packages = forAllSystems (system: {
+        utatte = utatteFor.${system};
+        default = utatteFor.${system};
+      });
+
+      devShells = forAllSystems (system: {
+        default = pkgsFor.${system}.mkShell {
+          packages = with pkgsFor.${system}; [
+            python3
+            playerctl
+          ];
+        };
+      });
+
+      # the packaging that actually breaks in the wild: the scripts' sibling
+      # imports (main.py imports constants and utils) only resolve when all
+      # four live in one directory, so import them from the install dir
+      checks = forAllSystems (system: {
+        packageTest =
+          let
+            pkgs = pkgsFor.${system};
+            utatte = utatteFor.${system};
+          in
+          pkgs.stdenv.mkDerivation {
+            name = "utatte-package-test";
+            dontUnpack = true;
+            doCheck = true;
+            nativeBuildInputs = [ pkgs.python3 ];
+            checkPhase = ''
+              python3 -c 'import importlib, sys; sys.path.insert(0, "${utatte}/share/utatte"); import constants, utils; importlib.import_module("utatte-ctl"); importlib.import_module("main")'
+            '';
+            installPhase = "mkdir $out";
+          };
+      });
+
+      overlays.default = final: prev: {
+        utatte = mkPackage prev;
+      };
+
+      homeManagerModules.default = module;
     };
 }

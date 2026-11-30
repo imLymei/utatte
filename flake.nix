@@ -104,7 +104,7 @@
           settings = {
             state_dir = stateDir;
             cache_dir = "${config.home.homeDirectory}/.cache/lyrics";
-            poll = cfg.pollInterval;
+            poll_interval = cfg.pollInterval;
             lyric_animation = cfg.lyricAnimation;
             lyric_resize = cfg.lyricResize;
             lyric_lead = cfg.lyricLead;

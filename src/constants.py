@@ -20,7 +20,7 @@ DEFAULTS = {
     "cache_dir": os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "lyrics"
     ),
-    "poll": 0.5,
+    "poll_interval": 0.5,
     # "roll" slides the lines past each other, "instant" swaps them; "line"
     # makes the window as wide as the line on screen, "track" as wide as the
     # widest line of the whole track
@@ -67,7 +67,7 @@ def _path(name: str) -> str:
 
 STATE_DIR = _path("state_dir")
 CACHE_DIR = _path("cache_dir")
-POLL = max(float(_setting("poll")), 0.05)
+POLL = max(float(_setting("poll_interval")), 0.05)
 API = "https://lrclib.net/api/search"
 USER_AGENT = "utatte/1.0 (personal desktop)"
 

@@ -121,7 +121,7 @@ never rewrites or removes it.
 
 ```toml
 # ~/.config/utatte/config.toml
-poll = 0.5              # seconds between MPRIS polls
+poll_interval = 0.5              # seconds between MPRIS polls
 lyric_animation = "roll"  # or "instant": swap lines instead of sliding them
 lyric_resize = "line"     # or "track": one width for the whole track
 lyric_lead = 0.2          # seconds before a stamp that the roll starts

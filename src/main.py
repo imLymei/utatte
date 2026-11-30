@@ -315,9 +315,16 @@ class Feed:
         def delta(item):
             return abs(float(item.get("duration") or 0) - (length or 0))
 
-        # lrclib ranks by name similarity, so take the first plausible match
-        # and only fall back to the top hit when no duration lines up
-        best = next((r for r in matches if delta(r) < 20), matches[0])
+        best_delta_matches = [r for r in matches if delta(r) < 20]
+        best = matches[0]
+
+        if len(best_delta_matches) > 0:
+            best = best_delta_matches[0]
+            for r in range(1, len(best_delta_matches)):
+                lyric = best_delta_matches[r]
+                if lyric["id"] > best["id"]:
+                    best = lyric
+
         temp = f"{path}.part"
         with open(temp, "w", encoding="utf-8") as handle:
             handle.write(best["syncedLyrics"])

@@ -151,6 +151,7 @@ class Feed:
     entries: list[tuple[float, str]]
     index: int
     shown: str
+    is_fetching: bool
     _lyrics: list[tuple[float, str]]
     _lyrics_key: tuple[str, int, int] | None
     _fetching: set[str]
@@ -167,6 +168,7 @@ class Feed:
         self.entries = []
         self.index = -1
         self.shown = ""  # last text printed; waybar calls it text
+        self.is_fetching = False
         self._lyrics = []
         self._lyrics_key = None
         self._fetching = set()  # cache paths already being searched
@@ -290,10 +292,13 @@ class Feed:
     def fetch(self, title: str, artist: str, length: float, path: str) -> None:
         """One lrclib search per track, on its own thread; the marker stops
         refetch storms."""
+        self.is_fetching = True
+
         marker = os.path.join(
             constants.CACHE_DIR, f"searched.{os.path.basename(path)[4:]}"
         )
         if os.path.isfile(marker):
+            self.is_fetching = False
             return
         os.makedirs(constants.CACHE_DIR, exist_ok=True)
         query = urllib.parse.urlencode(
@@ -302,17 +307,21 @@ class Feed:
         request = urllib.request.Request(
             f"{constants.API}?{query}", headers={"User-Agent": constants.USER_AGENT}
         )
+
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
                 results = json.loads(response.read().decode("utf-8", "replace"))
         except (OSError, ValueError):
             results = []
+
         open(marker, "w", encoding="utf-8").close()
         matches = [r for r in results if isinstance(r, dict) and r.get("syncedLyrics")]
         if not matches:
+            self.is_fetching = False
             return
 
         def delta(item):
+            self.is_fetching = False
             return abs(float(item.get("duration") or 0) - (length or 0))
 
         best_delta_matches = [r for r in matches if delta(r) < 20]
@@ -329,6 +338,8 @@ class Feed:
         with open(temp, "w", encoding="utf-8") as handle:
             handle.write(best["syncedLyrics"])
         os.replace(temp, path)
+
+        self.is_fetching = False
 
     def line_index(self, position: float) -> int:
         index = -1
@@ -351,7 +362,7 @@ class Feed:
     def lyric(self, offset: int = 0) -> str:
         index = self.index + offset
         if not self.entries or index < 0 or index >= len(self.entries):
-            return ""
+            return constants.ELLIPSIS
         text = self.entries[index][1]
         # an empty stamp is the song only pausing, so say so - unless nothing
         # but silence follows it, which is the end of the lyrics
@@ -425,14 +436,17 @@ def main():
             lyric = feed.lyric()
             width = None
 
-            has_no_lyric = len(feed.entries) == 0
-            if has_no_lyric:
-                if last_title != feed.title:
-                    no_lyric_text = constants.NO_LYRIC_TEXTS[
-                        round(random() * len(constants.NO_LYRIC_TEXTS) - 1)
-                    ]
+            if feed.is_fetching:
+                lyric = "Loading..."
+            else:
+                has_no_lyric = len(feed.entries) == 0
+                if has_no_lyric:
+                    if last_title != feed.title:
+                        no_lyric_text = constants.NO_LYRIC_TEXTS[
+                            round(random() * len(constants.NO_LYRIC_TEXTS) - 1)
+                        ]
 
-                lyric = no_lyric_text
+                    lyric = no_lyric_text
 
             if field == "lyrics":
                 if constants.RESIZE == "track":
@@ -456,7 +470,7 @@ def main():
                 "idle"
                 if not line
                 else "nolyric"
-                if has_no_lyric and field == "lyrics"
+                if has_no_lyric or feed.is_fetching and field == "lyrics"
                 else feed.status.lower()
             )
             # nolyric_color in config.toml paints the filler through

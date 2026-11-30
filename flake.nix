@@ -301,10 +301,8 @@
             # then left alone - home manager never rewrites it, and nothing in
             # this module ever removes or moves anything under ~/.config
             home.activation.utatteConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-              if [ ! -e "$HOME/.config/utatte/config.toml" ]; then
-                mkdir -p "$HOME/.config/utatte"
-                cat ${pkgs.writeText "utatte-config" settingsText} > "$HOME/.config/utatte/config.toml"
-              fi
+              $DRY_RUN_CMD mkdir -p "$HOME/.config/utatte"
+              $DRY_RUN_CMD install -m 644 ${pkgs.writeText "utatte-config" settingsText} "$HOME/.config/utatte/config.toml"
             '';
 
             programs.waybar.enable = true;

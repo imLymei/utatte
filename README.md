@@ -13,7 +13,7 @@ lyrics from [lrclib.net](https://lrclib.net).
 ![Nix](https://img.shields.io/badge/-Nix-000?&logo=NixOS)
 ![MIT](https://img.shields.io/badge/license-MIT-blue)
 
-<video src="assets/demo.mp4" width="320" height="240" controls></video>
+https://github.com/user-attachments/assets/e9ca207a-e911-4d39-a977-448e2f0a7eb7
 
 </div>
 

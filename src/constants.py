@@ -67,6 +67,7 @@ def _path(name: str) -> str:
 
 STATE_DIR = _path("state_dir")
 CACHE_DIR = _path("cache_dir")
+LAST_UPDATED_PATH: str = os.path.join(CACHE_DIR, "updated_at")
 POLL = max(float(_setting("poll_interval")), 0.05)
 API = "https://lrclib.net/api/search"
 USER_AGENT = "utatte/1.0 (personal desktop)"

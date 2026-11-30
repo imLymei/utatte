@@ -297,9 +297,14 @@ class Feed:
         marker = os.path.join(
             constants.CACHE_DIR, f"searched.{os.path.basename(path)[4:]}"
         )
+
         if os.path.isfile(marker):
-            self.is_fetching = False
-            return
+            if time.time() - os.path.getmtime(path) >= 60 * 60 * 24 * 7:
+                os.remove(marker)
+            else:
+                self.is_fetching = False
+                return
+
         os.makedirs(constants.CACHE_DIR, exist_ok=True)
         query = urllib.parse.urlencode(
             {"q": f"{title} {artist}", "length": int(length or 0)}
